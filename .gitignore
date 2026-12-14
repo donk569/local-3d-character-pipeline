@@ -23,3 +23,4 @@ assets/samples/*.glb
 *.zip
 *.7z
 assets/*.lnk
+_release/
