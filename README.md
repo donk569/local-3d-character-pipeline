@@ -65,9 +65,9 @@
 
 | 下载内容 | 大小 | 直链 |
 |---|---|---|
-| **项目懒人包**（全部源码，解压即用） | ~2 MB | [⬇ local-3d-character-pipeline-v1.0.0.zip](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/local-3d-character-pipeline-v1.0.0.zip) |
-| **示例模型 · 上色版 GLB**（Q 版女孩，可直接拖进 Blender/Unity/UE） | 75 MB | [⬇ demo_chibi_colored.glb](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/demo_chibi_colored.glb) |
-| **示例模型 · 白模 GLB**（同一角色的未上色网格） | 11 MB | [⬇ demo_chibi_white.glb](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/demo_chibi_white.glb) |
+| **项目懒人包**（全部源码，解压即用） | ~1.5 MB | [⬇ local-3d-character-pipeline-v1.0.1.zip](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/local-3d-character-pipeline-v1.0.1.zip) |
+| **示例模型 · 椅子**（单图生成，白模 GLB，8 万面） | 6.5 MB | [⬇ demo_chair_white.glb](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/demo_chair_white.glb) |
+| **示例模型 · Q 版角色**（三视图生成，白模 GLB） | 11 MB | [⬇ demo_chibi_white.glb](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/demo_chibi_white.glb) |
 
 > 想跑完整流程，还需要下面这些**外部模型和软件**（体积太大，不可能塞进仓库）。
 > 国内网络优先用 ModelScope 链接，比 HuggingFace 稳。
@@ -99,22 +99,34 @@
 
 ## 效果
 
+### 单图 → 模型
+
 <p align="center">
-  <img src="assets/samples/mv_demo_colored.png" alt="上色后的 Q 版角色" width="420">
+  <img src="assets/samples/chair_input.png" alt="输入照片" width="320">
+  <img src="assets/samples/chair_model.png" alt="生成的网格" width="320">
 </p>
 
-三视图模式：先让 Flux 画一张"正面/侧面/背面并排"的转面图，自动切成三张喂给多视角模型，
-比分别画三次一致得多。
+左边是输入照片，右边是本地混元3D-2mini 出的网格（Blender 预览渲染，未上色）。
+②阶段在 8 GB 卡上约 2 分钟；下载：[demo_chair_white.glb](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/demo_chair_white.glb)。
+
+### 三视图 → 形状更准
+
+先让 Flux 画一张"正面/侧面/背面并排"的转面图，自动切成三张喂给多视角模型，
+比分别画三次一致得多（下图右为白模预览，绳编/椅背这类细结构会糊，属正常）。
 
 <p align="center">
   <img src="assets/samples/sheet_vs_model.png" alt="三视图与生成模型" width="820">
 </p>
 
-白模 → 上色（第 ⑤ 步的顶点色投影，约 20 秒）：
+另一个例子：Q 版角色（三视图模式）的白模预览，也就是下载区那个 `demo_chibi_white.glb`：
 
 <p align="center">
-  <img src="assets/samples/color_before_after.png" alt="上色前后对比" width="820">
+  <img src="assets/samples/mv_demo.png" alt="Q 版角色白模" width="300">
 </p>
+
+> **关于上色**：第 ⑤ 步的顶点色是"把参考图正面投影到模型上"的**快速近似**——
+> 整体配色大致对，但发丝、眼睛、深色布料这类细节会串色或偏浅，姿势不完全一致时还会错位。
+> 所以仓库不拿"上色成品"当门面。要颜色准确，建议**关掉上色导出白模**，再用 Blender / Substance / 引擎侧贴图流程处理。
 
 ---
 
@@ -285,7 +297,8 @@ local-3d-character-pipeline/
 
 - **只支持 Windows**：启动脚本、桌面快捷方式、无窗口拉起都依赖 Windows（bat/vbs/ctypes）。
 - **自动绑骨只对人形有效**：四足、圆胖、四肢黏连的模型会被判为不适合，只出静态模型。这不是 bug，是刻意止损。
-- **顶点色上色是近似**：平面投影在姿势不完全一致时会错位，深色还原偏弱；要精细贴图请上专业流程。
+- **顶点色上色只是"看配色"的近似**：发丝、眼睛、深色布料会串色或偏浅，姿势不一致时还会错位。
+  别拿它当最终颜色；要准确上色请关掉该选项、导出白模后走专业贴图流程。
 - **中文提示词依赖翻译质量**：词典覆盖常用描述，长句会走 opus-mt；没有下载机翻模型时会退化为"词典 + 原文"。
 - **8 GB 显存**：三视图模式更吃显存，OOM 就把 `res` 降到 256、关掉三视图。
 - **许可证**：默认 Flux dev 权重**仅限非商业**，混元3D 权重另有条款，详见 [NOTICE.md](NOTICE.md)。

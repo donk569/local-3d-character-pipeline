@@ -24,3 +24,4 @@ assets/samples/*.glb
 *.7z
 assets/*.lnk
 _release/
+_chair/
