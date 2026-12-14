@@ -65,7 +65,7 @@
 
 | 下载内容 | 大小 | 直链 |
 |---|---|---|
-| **项目懒人包**（全部源码，解压即用） | ~1.5 MB | [⬇ local-3d-character-pipeline-v1.0.1.zip](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/local-3d-character-pipeline-v1.0.1.zip) |
+| **项目懒人包**（全部源码，解压即用） | ~2.6 MB | [⬇ local-3d-character-pipeline-v1.0.1.zip](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/local-3d-character-pipeline-v1.0.1.zip) |
 | **示例模型 · 椅子**（单图生成，白模 GLB，8 万面） | 6.5 MB | [⬇ demo_chair_white.glb](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/demo_chair_white.glb) |
 | **示例模型 · Q 版角色**（三视图生成，白模 GLB） | 11 MB | [⬇ demo_chibi_white.glb](https://github.com/donk569/local-3d-character-pipeline/releases/latest/download/demo_chibi_white.glb) |
 
