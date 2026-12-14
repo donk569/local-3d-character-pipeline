@@ -1,0 +1,5 @@
+# 流水线后端（Windows，Python 3.11+，实测 3.13）
+fastapi==0.165.2
+uvicorn==0.55.0
+pydantic==2.14.4
+pillow==13.0.0

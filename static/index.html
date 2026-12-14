@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地出模流水线</title>
+<style>
+  :root{
+    --bg:#101114; --panel:#181a1f; --panel2:#21242a; --line:#2c3038;
+    --text:#e6e8ec; --dim:#8b93a1; --acc:#5b9dff; --ok:#3fbf7f; --warn:#e0a33e; --err:#e05555;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex:0 0 auto}
+  h1{font-size:14px;margin:0;font-weight:600;letter-spacing:.3px}
+  .chips{display:flex;gap:8px;margin-left:auto;font-size:12px;align-items:center}
+  .chip{display:flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid var(--line);border-radius:20px;color:var(--dim)}
+  .dot{width:7px;height:7px;border-radius:50%;background:#555}
+  .dot.on{background:var(--ok)} .dot.off{background:var(--err)}
+  .dot.busy{background:var(--acc);animation:pulse 1.2s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+
+  main{flex:1;display:grid;grid-template-columns:250px 320px 1fr;gap:0;min-height:0}
+  @media(max-width:1180px){main{grid-template-columns:200px 300px 1fr}}
+  @media(max-width:900px){main{grid-template-columns:1fr;overflow:auto}}
+
+  aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:#0d0e11}
+  .aside-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .aside-head span{font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.4px}
+  .aside-head button{margin-left:auto;font-size:11px;padding:4px 9px}
+  .hlist{flex:1;overflow:auto;padding:8px}
+  .hitem{display:flex;gap:9px;padding:8px;border-radius:9px;cursor:pointer;border:1px solid transparent;margin-bottom:6px}
+  .hitem:hover{background:var(--panel)}
+  .hitem.sel{background:rgba(91,157,255,.12);border-color:rgba(91,157,255,.45)}
+  .hitem img{width:44px;height:44px;border-radius:6px;object-fit:cover;background:var(--panel2);flex:0 0 auto}
+  .hitem .ph{width:44px;height:44px;border-radius:6px;background:var(--panel2);display:flex;align-items:center;justify-content:center;color:#4a505c;font-size:16px;flex:0 0 auto}
+  .hitem .txt{min-width:0;flex:1}
+  .hitem .p{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hitem .m{font-size:11px;color:var(--dim);display:flex;gap:6px;align-items:center}
+  .hitem .st{width:6px;height:6px;border-radius:50%;background:#555;flex:0 0 auto}
+  .st.run{background:var(--acc)} .st.done{background:var(--ok)} .st.err{background:var(--err)} .st.wait{background:var(--warn)}
+
+  .setup{border-right:1px solid var(--line);padding:14px;overflow:auto;min-height:0;background:var(--panel)}
+  .work{padding:12px 14px;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:10px}
+
+  label{display:block;font-size:11.5px;color:var(--dim);margin:10px 0 4px}
+  textarea,input,select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:8px;padding:8px 10px;font:inherit;font-size:12.5px;outline:none}
+  textarea{resize:vertical;min-height:64px}
+  textarea:focus,input:focus,select:focus{border-color:var(--acc)}
+  .row{display:flex;gap:8px} .row>*{flex:1}
+  button{cursor:pointer;border:0;border-radius:8px;padding:8px 12px;font:inherit;font-size:12.5px;font-weight:600}
+  .primary{background:var(--acc);color:#08121f;width:100%;margin-top:14px;padding:10px}
+  .primary:disabled{opacity:.45;cursor:not-allowed}
+  .mini{padding:4px 9px;font-size:11.5px;font-weight:500;background:var(--panel2);color:var(--text);
+    border:1px solid var(--line);border-radius:7px;text-decoration:none;display:inline-block}
+  .mini:hover{border-color:var(--acc);color:var(--acc)}
+  .hint{font-size:11.5px;color:var(--dim);margin-top:8px;line-height:1.5}
+
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:11px 13px}
+  .step.active{border-color:var(--acc);box-shadow:0 0 0 1px rgba(91,157,255,.22)}
+  .step.done{border-color:rgba(63,191,127,.45)}
+  .step.err{border-color:rgba(224,85,85,.5)}
+  .step h3{margin:0;font-size:13px;display:flex;align-items:center;gap:8px;font-weight:600}
+  .badge{font-size:10.5px;padding:1px 7px;border-radius:20px;background:var(--panel2);color:var(--dim);font-weight:500}
+  .badge.run{background:rgba(91,157,255,.16);color:var(--acc)}
+  .badge.ok{background:rgba(63,191,127,.16);color:var(--ok)}
+  .badge.err{background:rgba(224,85,85,.16);color:var(--err)}
+  .badge.warn{background:rgba(224,163,62,.16);color:var(--warn)}
+  .desc{font-size:11.5px;color:var(--dim);margin:2px 0 0}
+  .thumbs{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+  .thumbs a{display:block;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--panel2)}
+  .thumbs img{display:block;width:104px;height:104px;object-fit:cover}
+  .thumbs .file{padding:9px 11px;font-size:11.5px;color:var(--acc);text-decoration:none}
+  .actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+  .confirm{margin-top:9px;width:100%;background:rgba(63,191,127,.18);color:var(--ok);
+    border:1px solid rgba(63,191,127,.5);padding:9px}
+  .confirm:hover{background:rgba(63,191,127,.3)}
+  .metrics{margin-top:7px;font-size:11.5px;color:var(--dim);display:flex;flex-wrap:wrap;gap:9px}
+  .metrics b{color:var(--text);font-weight:500}
+
+  .banner{position:sticky;top:0;z-index:5;display:none;align-items:center;gap:12px;
+    background:rgba(63,191,127,.14);border:1px solid rgba(63,191,127,.45);color:var(--ok);
+    border-radius:10px;padding:9px 13px;font-size:12.5px}
+  .banner button{margin-left:auto;background:var(--ok);color:#062015}
+  .banner.err{background:rgba(224,85,85,.14);border-color:rgba(224,85,85,.45);color:var(--err)}
+  .banner.err button{background:var(--err);color:#2a0808}
+  .log{background:#0a0b0e;border:1px solid var(--line);border-radius:9px;padding:10px;height:180px;
+    overflow:auto;font:11.5px/1.55 ui-monospace,Consolas,monospace;color:#8e97a6;white-space:pre-wrap;word-break:break-all}
+  .log .g{color:var(--ok)} .log .r{color:var(--err)}
+  .prog{height:3px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:10px}
+  .prog i{display:block;height:100%;background:var(--acc);width:0;transition:.4s}
+
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;z-index:20;padding:40px 20px;overflow:auto}
+  .modal.open{display:block}
+  .sheet{max-width:900px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .sheet h2{margin:0 0 4px;font-size:15px}
+  .sheet .sub{font-size:12px;color:var(--dim);margin-bottom:14px}
+  .librow{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--panel2)}
+  .libhead{display:flex;align-items:center;gap:10px;font-size:13px;flex-wrap:wrap}
+  .libhead code{font:12px ui-monospace,Consolas,monospace;color:var(--acc)}
+  .libhead .right{margin-left:auto;display:flex;gap:8px}
+  .files{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .files a{font-size:12px;color:var(--text);background:var(--panel);border:1px solid var(--line);
+    border-radius:7px;padding:4px 9px;text-decoration:none}
+  .files a:hover{border-color:var(--acc);color:var(--acc)}
+  .files span.sz{color:var(--dim);font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <h1>本地出模流水线</h1>
+  <span style="font-size:11.5px;color:var(--dim)">ComfyUI → 混元3D → Blender</span>
+  <div class="chips">
+    <span class="chip"><span class="dot" id="d-comfy"></span>ComfyUI</span>
+    <span class="chip"><span class="dot" id="d-blender"></span>Blender</span>
+    <span class="chip"><span class="dot" id="d-h3d"></span>混元3D</span>
+    <button class="mini" id="btn-lib">资源目录</button>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <div class="aside-head">
+      <span>历史任务</span>
+      <button class="mini" id="btn-new">+ 新建</button>
+    </div>
+    <div class="hlist" id="hlist"></div>
+  </aside>
+
+  <section class="setup">
+    <div style="font-size:12.5px;font-weight:600">任务设置</div>
+    <label>提示词</label>
+    <textarea id="prompt" style="min-height:110px">全身照，一位站立的女剑客，从头到脚完整可见，双臂自然下垂并略微离开身体，双腿自然分开站立，纯白背景，简洁深色服装，平视镜头，均匀柔光，写实摄影</textarea>
+    <div class="hint">⚠️ 图生3D 只要记住：<b>全身入画 · 背景纯白 · 平视正投影 · 表面平滑（别要毛发丝/胡须线条）</b></div>
+    <div class="row" style="margin-top:8px">
+      <div><label>语言</label>
+        <select id="lang"><option value="zh">中文（自动翻译）</option><option value="en">纯英文</option></select>
+      </div>
+      <div><label>分辨率</label>
+        <select id="size">
+          <option value="832x1216">832×1216</option>
+          <option value="1024x1024">1024²</option>
+          <option value="1216x832">1216×832</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div><label>步数</label><input id="steps" type="number" value="20" min="4" max="50"></div>
+      <div><label>种子(0=随机)</label><input id="seed" type="number" value="0"></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div><label>身高(m)</label><input id="cheight" type="number" value="1.75" step="0.05"></div>
+      <div><label>面数上限</label><input id="faces" type="number" value="80000" step="10000"></div>
+    </div>
+    <label>上色</label>
+    <select id="texture"><option value="0">关闭（白模）</option><option value="1" selected>开启（秒级）</option></select>
+    <label>三视图建模</label>
+    <select id="mv">
+      <option value="0">关闭（单图，快，约 2 分钟）</option>
+      <option value="1">开启（生成三视图转面图并自动切分，形状最准）</option>
+    </select>
+    <div class="hint">三视图＝一次画出「正面/侧面/背面」并排的转面图，再自动切成三张喂给多视角模型。角色天然一致，比分别画三张靠谱</div>
+    <button class="primary" id="start">开始生成</button>
+    <div class="prog"><i id="prog"></i></div>
+    <div class="hint" id="hint">跑完一步会停下，点确认继续。</div>
+  </section>
+
+  <section class="work">
+    <div class="banner" id="banner">
+      <span id="banner-text">当前阶段已完成</span>
+      <button id="banner-btn">确认，进入下一阶段</button>
+    </div>
+    <div class="banner err" id="errbar">
+      <span id="errbar-text">出错了</span>
+      <button id="errbar-retry">重试本阶段</button>
+    </div>
+    <div id="stage-list"></div>
+    <div>
+      <div style="font-size:11.5px;color:var(--dim);margin-bottom:6px">运行日志</div>
+      <div class="log" id="log">等待任务…</div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h2>资源目录</h2>
+    <div class="sub">产物在 <code>D:\pipeline\work\&lt;任务ID&gt;\</code>
+      · <button class="mini" id="open-root">打开总目录</button>
+      · <button class="mini" id="btn-clean">立即清理旧任务</button>
+      <div id="policy" style="margin-top:8px"></div>
+    </div>
+    <div id="libbody">读取中…</div>
+  </div>
+</div>
+
+<script>
+const STAGES = [
+  {key:'image', title:'① 生图', desc:'提示词 → Flux 出角色图'},
+  {key:'mesh',  title:'② 图生3D', desc:'图片 → 本地混元3D 出 GLB（白模，上色在第⑤步）'},
+  {key:'rig',   title:'③ 绑骨', desc:'减面 · 测体型 · 骨架 · 蒙皮 · X光'},
+  {key:'anim',  title:'④ 动画', desc:'步态 · 写帧 · 贴地 · 自检'},
+  {key:'export',title:'⑤ 导出', desc:'材质归一 · GLB + 清单'}
+];
+const STAGE_ARTIFACTS = {
+  image: [['image','正面'], ['view_left','左侧'], ['view_back','背面']],
+  mesh:  [['mesh_preview','模型预览'], ['mesh','GLB 模型（白模）']],
+  rig:   [['rig_rest','静态渲染'], ['rig_xray','X光骨骼']],
+  anim:  [['anim_gif','动画 GIF'], ['anim_frame','动画帧']],
+  export:[['final_glb','最终 GLB'], ['colored_glb','上色版 GLB'], ['manifest','清单']]
+};
+let runId=null, timer=null, histTimer=null;
+
+const el = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kb = n => n>1048576 ? (n/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(n/1024))+' KB';
+const fmtTime = t => { const d=new Date(t*1000), now=new Date();
+  return d.toDateString()===now.toDateString() ? d.toTimeString().slice(0,5)
+       : (d.getMonth()+1)+'/'+d.getDate()+' '+d.toTimeString().slice(0,5); };
+
+function buildSteps(){
+  const box=el('stage-list');
+  box.innerHTML = STAGES.map(s=>`
+    <div class="step" id="st-${s.key}" style="margin-bottom:9px">
+      <h3>${s.title} <span class="badge" id="bg-${s.key}">等待</span></h3>
+      <p class="desc">${s.desc}</p>
+      <div class="thumbs" id="th-${s.key}"></div>
+      <div class="metrics" id="mt-${s.key}"></div>
+      <div class="actions" id="ac-${s.key}"></div>
+      <button class="confirm" id="cf-${s.key}" style="display:none">确认，进入下一阶段</button>
+    </div>`).join('');
+  STAGES.forEach(s=>{ el('cf-'+s.key).onclick = ()=>confirmStage(s.key); });
+}
+
+/* ---------------- 历史任务 ---------------- */
+async function loadHistory(){
+  let list=[];
+  try{ list = await (await fetch('/api/history',{cache:'no-store'})).json(); }catch(e){ return; }
+  if(!list.length){ el('hlist').innerHTML='<div class="hint" style="padding:8px">还没有任务</div>'; return; }
+  el('hlist').innerHTML = list.map(it=>{
+    const st = it.status==='finished' ? 'done'
+             : it.status==='error' ? 'err'
+             : it.status==='waiting_confirm' ? 'wait'
+             : (it.status==='running' ? 'run' : '');
+    const label = {finished:'完成', error:'失败', waiting_confirm:'待确认', running:'进行中', idle:'未开始'}[it.status] || it.status || '';
+    return `<div class="hitem ${it.id===runId?'sel':''}" data-rid="${it.id}" onclick="attach('${it.id}')">
+      ${it.thumb ? `<img src="${esc(it.thumb)}" loading="lazy">` : '<div class="ph">◻</div>'}
+      <div class="txt">
+        <div class="p" title="${esc(it.prompt)}">${esc(it.prompt)||'（无提示词）'}</div>
+        <div class="m"><span class="st ${st}"></span>${esc(label)} · ${fmtTime(it.mtime)}</div>
+      </div></div>`;
+  }).join('');
+}
+
+async function attach(rid){
+  runId = rid;
+  localStorage.setItem('lastRun', rid);
+  // 注意：不能禁用「开始生成」，否则接回历史任务后就没法开新任务了
+  const btn = el('start');
+  btn.disabled = false;
+  btn.textContent = '开始生成';
+  document.querySelectorAll('.hitem').forEach(x=>x.classList.toggle('sel', x.dataset.rid===rid));
+  if(timer) clearInterval(timer);
+  timer = setInterval(poll, 2000);
+  el('errbar').style.display='none';
+  poll(); loadHistory();
+}
+
+function newTask(){
+  runId=null; localStorage.removeItem('lastRun');
+  if(timer) clearInterval(timer); timer=null;
+  buildSteps(); showBanner(false); el('errbar').style.display='none';
+  el('start').disabled=false; el('start').textContent='开始生成';
+  el('hint').textContent='填写提示词后点开始生成。';
+  el('log').textContent='等待任务…'; el('prog').style.width='0%';
+  document.querySelectorAll('.hitem').forEach(x=>x.classList.remove('sel'));
+}
+
+/* ---------------- 阶段渲染 ---------------- */
+function badge(key,state){
+  const b=el('bg-'+key); if(!b) return;
+  const map={pending:['等待',''],running:['生成中','run'],done:['已完成','ok'],skipped:['已跳过','warn'],error:['失败','err']};
+  const [t,c]=map[state]||['等待',''];
+  b.textContent=t; b.className='badge '+c;
+}
+
+function thumbs(key, arts){
+  const box=el('th-'+key); if(!box) return;
+  const items=[];
+  (STAGE_ARTIFACTS[key]||[]).forEach(([name,label])=>{
+    const url=arts[name]; if(!url) return;
+    if(/\.(png|jpg|jpeg|gif)$/i.test(url))
+      items.push(`<a href="${esc(url)}" target="_blank"><img src="${esc(url)}" title="${esc(label)}"></a>`);
+    else
+      items.push(`<a class="file" href="${esc(url)}" download>[下载] ${esc(label)}</a>`);
+  });
+  box.innerHTML=items.join('');
+}
+
+function stageActions(key,d){
+  const box=el('ac-'+key); if(!box) return;
+  if(d.stage_status[key]!=='done'){ box.innerHTML=''; return; }
+  box.innerHTML =
+    `<a class="mini" href="/api/runs/${runId}/zip/${key}">打包下载本阶段</a>` +
+    `<button class="mini" onclick="openFolder()">打开文件夹</button>` +
+    `<button class="mini" onclick="rerun('${key}')">重跑本阶段</button>`;
+}
+
+function rerun(key){
+  if(!confirm('重跑本阶段会清空后面阶段的产物（模型/骨架/动画/导出），确定重跑？')) return;
+  retryStage(true);
+}
+
+function showMetrics(key,d){
+  const box=el('mt-'+key); if(!box) return;
+  const h=[];
+  const m=(d.metrics||{}).rig;
+  if(key==='rig' && m){
+    if(m.archetype) h.push(`体型 <b>${m.archetype}</b>`);
+    if(m.weights && m.weights.unweighted!==undefined) h.push(`漏权 <b>${m.weights.unweighted}</b>`);
+    if(m.bone_check){ const bc=m.bone_check, bad=bc.problem_bones;
+      h.push(`体外骨 <b style="color:${bad>0?'#e05555':'#3fbf7f'}">${bad}</b>/${bc.bones}`); }
+  }
+  const a=(d.metrics||{}).anim;
+  if(key==='anim' && a){
+    if(a.min_ground_z_mm!==undefined) h.push(`最低点 <b>${a.min_ground_z_mm}mm</b>`);
+    if(a.max_angle_jump_deg!==undefined) h.push(`角跳变 <b>${a.max_angle_jump_deg}°</b>`);
+    if(a.loop_seam_deg!==undefined) h.push(`接缝 <b>${a.loop_seam_deg}°</b>`);
+  }
+  if(key==='rig' && m && m.skipped) h.push('这一步按体型自动跳过了');
+  box.innerHTML=h.join('');
+}
+
+function logTo(txt){
+  const l=el('log');
+  l.innerHTML=(txt||'').split('\n').map(line=>{
+    let c=''; if(line.includes('✅'))c='g'; if(line.includes('❌'))c='r';
+    if(line.includes('⏭'))c='g';
+    return `<span class="${c}">${esc(line)}</span>`;
+  }).join('\n');
+  l.scrollTop=l.scrollHeight;
+}
+
+async function openFolder(rid){
+  try{ await fetch('/api/open?run='+encodeURIComponent(rid||runId||'')); }catch(e){}
+}
+
+function showBanner(on,key){
+  el('banner').style.display = on ? 'flex' : 'none';
+  if(!on) return;
+  const isLast = key === STAGES[STAGES.length-1].key;
+  const title = (STAGES.find(s=>s.key===key)||{}).title || '';
+  el('banner-text').textContent = isLast
+    ? `${title} 已完成，点确认结束任务`
+    : `${title} 已完成，确认后进入下一阶段`;
+  const b = el('banner-btn');
+  b.textContent = isLast ? '完成，结束任务' : '确认，进入下一阶段';
+  b.onclick = ()=>confirmStage(key);
+}
+
+async function retryStage(force){
+  if(!runId) return;
+  const btn = el('errbar-retry');
+  btn.disabled = true;
+  try{
+    const url = `/api/runs/${runId}/run` + (force ? '?force=1' : '');
+    const r = await fetch(url,{method:'POST'});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.detail || ('HTTP '+r.status));
+    el('errbar').style.display='none';
+    el('hint').textContent = force ? '已重跑本阶段，正在跑…' : '已重新提交，正在跑…';
+    if(timer) clearInterval(timer);
+    timer = setInterval(poll,2000);
+    poll();
+  }catch(e){
+    el('errbar-text').textContent = (force?'重跑':'重试') + '失败：' + e.message;
+    el('errbar').style.display='flex';
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+async function poll(){
+  if(!runId) return;
+  let d;
+  try{ d = await (await fetch('/api/runs/'+runId,{cache:'no-store'})).json(); }catch(e){ return; }
+  if(!d || d.detail){ el('hint').textContent='任务不存在，可能已被清理。'; showBanner(false); return; }
+
+  STAGES.forEach((s,i)=>{
+    badge(s.key,d.stage_status[s.key]);
+    thumbs(s.key,d.artifacts);
+    showMetrics(s.key,d);
+    stageActions(s.key,d);
+    const card=el('st-'+s.key);
+    card.classList.toggle('active', i===d.stage_index);
+    card.classList.toggle('done', d.stage_status[s.key]==='done');
+    card.classList.toggle('err', d.stage_status[s.key]==='error');
+    el('cf-'+s.key).style.display=(i===d.stage_index && d.stage_status[s.key]==='done')?'block':'none';
+  });
+
+  const cur=STAGES[d.stage_index]||STAGES[0];
+  el('prog').style.width=((d.stage_index+(d.stage_status[cur.key]==='done'?1:0))/5*100)+'%';
+  logTo(d.log.join('\n'));
+
+  const errbar = el('errbar');
+  if(d.status==='error' && !d.busy){
+    errbar.style.display='flex';
+    el('errbar-text').textContent = '出错：' + (d.error || '未知错误');
+  }else{
+    errbar.style.display='none';
+  }
+
+  if(d.status==='waiting_confirm' && !d.busy){
+    showBanner(true,d.stage_key);
+    el('hint').textContent='当前阶段完成，点顶部绿色按钮确认。';
+  }else{
+    showBanner(false);
+    if(d.status==='running') el('hint').textContent='正在跑 '+cur.title+'…';
+  }
+  if(d.status==='finished'){ showBanner(false); el('hint').textContent='全部完成，可在左侧历史或「资源目录」取文件。'; el('start').disabled=false; clearInterval(timer); timer=null; loadHistory(); }
+  if(d.status==='error'){ el('hint').textContent='出错了，可直接点上方「重试本阶段」，或看日志。'; el('start').disabled=false; clearInterval(timer); timer=null; loadHistory(); }
+}
+
+/* ---------------- 表单持久化 ---------------- */
+/* ---------------- 提示词模板（针对图生3D 优化） ---------------- */
+
+const FORM_FIELDS=['prompt','lang','size','steps','seed','cheight','faces','texture','mv'];
+function saveForm(){ const o={}; FORM_FIELDS.forEach(k=>o[k]=el(k).value); localStorage.setItem('form',JSON.stringify(o)); }
+function loadForm(){
+  try{
+    const o=JSON.parse(localStorage.getItem('form')||'{}');
+    FORM_FIELDS.forEach(k=>{ if(o[k]!==undefined) el(k).value=o[k]; });
+  }catch(e){}
+}
+FORM_FIELDS.forEach(k=>{ el(k).addEventListener('change',saveForm); el(k).addEventListener('input',saveForm); });
+
+async function start(){
+  // 老 localStorage / 手改过的值可能是空的或 NaN，这里统一兜住
+  let size = el('size').value || '832x1216';
+  let [w,h] = size.split('x').map(Number);
+  if(!isFinite(w) || !isFinite(h) || w<256 || h<256){ w=832; h=1216; el('size').value='832x1216'; }
+  const num = (id, def, lo, hi) => {
+    let v = parseFloat(el(id).value);
+    if(!isFinite(v)) v = def;
+    return Math.max(lo, Math.min(hi, v));
+  };
+  const body={prompt:el('prompt').value.trim(), english:el('lang').value==='en',
+    steps:Math.round(num('steps',20,4,50)), width:w, height:h,
+    seed:Math.max(0,Math.round(num('seed',0,0,9007199254740991))),
+    char_height:num('cheight',1.75,0.5,3), faces:Math.round(num('faces',80000,10000,300000)),
+    texture:el('texture').value==='1', mv:el('mv').value==='1'};
+  if(!body.prompt){ alert('先写提示词'); return; }
+  saveForm();
+
+  const btn = el('start');
+  btn.disabled = true;
+  btn.textContent = '提交中…';
+  el('log').textContent = '正在创建任务…';
+  el('hint').textContent = '正在创建任务…';
+
+  try{
+    const resp = await fetch('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!resp.ok) throw new Error('创建任务失败 HTTP ' + resp.status);
+    const j = await resp.json();
+    if(!j.id) throw new Error('服务没有返回任务 ID');
+    runId = j.id;
+    localStorage.setItem('lastRun', runId);
+    el('log').textContent = '任务 ' + runId + ' 已创建，正在提交到 ComfyUI…';
+    buildSteps(); showBanner(false);
+
+    const r2 = await fetch(`/api/runs/${runId}/run`,{method:'POST'});
+    if(!r2.ok) throw new Error('提交失败 HTTP ' + r2.status);
+
+    el('hint').textContent = '已提交，正在生图…';
+    btn.disabled = false;
+    if(timer) clearInterval(timer);
+    timer = setInterval(poll,2000);
+    poll(); loadHistory();
+  }catch(e){
+    el('hint').textContent = '提交失败：' + e.message + '（看下方日志或 _logs\\pipeline.log）';
+    el('log').textContent = '提交失败：' + e.message;
+    btn.disabled = false;
+    btn.textContent = '开始生成';
+  }
+}
+
+async function confirmStage(key){
+  showBanner(false);
+  const cf=el('cf-'+key); if(cf) cf.style.display='none';
+  try{
+    const r = await fetch(`/api/runs/${runId}/confirm`,{method:'POST'});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.detail || ('HTTP '+r.status));
+    el('hint').textContent = j.finished ? '全部完成。' : '已确认，进入下一阶段…';
+    if(timer) clearInterval(timer);
+    timer=setInterval(poll,2000); poll();
+  }catch(e){
+    el('hint').textContent = '确认失败：' + e.message;
+    poll();
+  }
+}
+
+/* ---------------- 资源目录 ---------------- */
+async function openLib(){
+  el('modal').classList.add('open'); policy();
+  el('libbody').textContent='读取中…';
+  let list=[];
+  try{ list=await (await fetch('/api/library',{cache:'no-store'})).json(); }catch(e){}
+  if(!list.length){ el('libbody').innerHTML='<div class="sub">还没有任何产物。</div>'; return; }
+  el('libbody').innerHTML=list.map(item=>`
+    <div class="librow">
+      <div class="libhead">
+        <code>${item.run}</code>
+        <span class="sub" style="margin:0">${new Date(item.mtime*1000).toLocaleString()} · ${item.files.length} 个文件 · ${kb(item.total)}</span>
+        <span class="right"><button class="mini" onclick="openFolder('${item.run}')">打开文件夹</button></span>
+      </div>
+      <div class="files">${item.files.map(f=>`<a href="${esc(f.url)}" download>${esc(f.name)} <span class="sz">${kb(f.size)}</span></a>`).join('')}</div>
+    </div>`).join('');
+}
+
+async function policy(){
+  try{
+    const c=await (await fetch('/api/config',{cache:'no-store'})).json();
+    el('policy').innerHTML='保留策略：<b>最近 '+c.retention_days+' 天</b>或最多 <b>'+c.retention_max_runs+
+      ' 个任务</b>（最近 '+c.keep_newest+' 个永不自动删） · 当前 '+c.run_count+' 个 / '+kb(c.work_bytes);
+  }catch(e){}
+}
+
+async function health(){
+  try{
+    const j=await (await fetch('/api/health')).json();
+    el('d-comfy').className='dot '+(j.comfy?'on':'off');
+    el('d-blender').className='dot '+(j.blender?'on':'off');
+    el('d-h3d').className='dot '+(j.h3d?'on':'off');
+  }catch(e){}
+}
+
+/* ---------------- 启动 ---------------- */
+el('start').onclick=start;
+el('btn-lib').onclick=openLib;
+el('btn-new').onclick=newTask;
+el('errbar-retry').onclick=()=>retryStage(false);
+el('modal').onclick=e=>{ if(e.target.id==='modal') el('modal').classList.remove('open'); };
+el('open-root').onclick=()=>fetch('/api/open?path='+encodeURIComponent('D:\\pipeline\\work'));
+el('btn-clean').onclick=async()=>{
+  if(!confirm('会删除超过保留期的旧任务，确定？')) return;
+  const j=await (await fetch('/api/cleanup',{method:'POST'})).json();
+  alert('已清理 '+j.count+' 个\n'+((j.deleted||[]).join('\n')||'（没有可清理的）'));
+  openLib(); loadHistory();
+};
+
+buildSteps(); loadForm(); health();
+
+// 支持 ?subject=一只狗 预填提示词（方便做效果对比链接）
+(function seedFromUrl(){
+  const q = new URLSearchParams(location.search);
+  const subj = q.get('subject');
+  if(!subj) return;
+  el('prompt').value = subj;
+})();
+setInterval(health,15000);
+loadHistory(); setInterval(loadHistory,8000);
+
+// 打开就接回任务：?run= 优先，其次上次的，最后自动挑最近一个未完成的
+(async function boot(){
+  const q = new URLSearchParams(location.search).get('run');
+  if(q){ attach(q); return; }
+  const last = localStorage.getItem('lastRun');
+  if(last){
+    try{
+      const d = await (await fetch('/api/runs/'+last,{cache:'no-store'})).json();
+      if(d && !d.detail){ attach(last); return; }
+    }catch(e){}
+    localStorage.removeItem('lastRun');
+  }
+  try{
+    const list = await (await fetch('/api/history',{cache:'no-store'})).json();
+    const open = list.find(x=>x.status==='running'||x.status==='waiting_confirm');
+    if(open){ attach(open.id); }
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
